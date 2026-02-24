@@ -8,7 +8,7 @@
 
 <meta name="author" content="Farooq Mahmud">
 
-<title>ARIMA R/Quarto Pipeline</title>
+<title>14-Day Comparison: Actual vs ARIMA vs LSTM</title>
 <style>
 code{white-space: pre-wrap;}
 span.smallcaps{font-variant: small-caps;}
@@ -59,18 +59,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </style>
 
 
-<script src="arima_forecast_files/libs/clipboard/clipboard.min.js"></script>
-<script src="arima_forecast_files/libs/quarto-html/quarto.js" type="module"></script>
-<script src="arima_forecast_files/libs/quarto-html/tabsets/tabsets.js" type="module"></script>
-<script src="arima_forecast_files/libs/quarto-html/axe/axe-check.js" type="module"></script>
-<script src="arima_forecast_files/libs/quarto-html/popper.min.js"></script>
-<script src="arima_forecast_files/libs/quarto-html/tippy.umd.min.js"></script>
-<script src="arima_forecast_files/libs/quarto-html/anchor.min.js"></script>
-<link href="arima_forecast_files/libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="arima_forecast_files/libs/quarto-html/quarto-syntax-highlighting-7b89279ff1a6dce999919e0e67d4d9ec.css" rel="stylesheet" id="quarto-text-highlighting-styles">
-<script src="arima_forecast_files/libs/bootstrap/bootstrap.min.js"></script>
-<link href="arima_forecast_files/libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="arima_forecast_files/libs/bootstrap/bootstrap-9e3ffae467580fdb927a41352e75a2e0.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script src="comparison_plot_files/libs/clipboard/clipboard.min.js"></script>
+<script src="comparison_plot_files/libs/quarto-html/quarto.js" type="module"></script>
+<script src="comparison_plot_files/libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="comparison_plot_files/libs/quarto-html/axe/axe-check.js" type="module"></script>
+<script src="comparison_plot_files/libs/quarto-html/popper.min.js"></script>
+<script src="comparison_plot_files/libs/quarto-html/tippy.umd.min.js"></script>
+<script src="comparison_plot_files/libs/quarto-html/anchor.min.js"></script>
+<link href="comparison_plot_files/libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="comparison_plot_files/libs/quarto-html/quarto-syntax-highlighting-7b89279ff1a6dce999919e0e67d4d9ec.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="comparison_plot_files/libs/bootstrap/bootstrap.min.js"></script>
+<link href="comparison_plot_files/libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="comparison_plot_files/libs/bootstrap/bootstrap-9e3ffae467580fdb927a41352e75a2e0.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 
 
 </head>
@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">ARIMA R/Quarto Pipeline</h1>
+<h1 class="title">14-Day Comparison: Actual vs ARIMA vs LSTM</h1>
 </div>
 
 
@@ -106,149 +106,93 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<section id="load-time-series" class="level2">
-<h2 class="anchored" data-anchor-id="load-time-series">Load time series</h2>
+<section id="load-forecast-data" class="level2">
+<h2 class="anchored" data-anchor-id="load-forecast-data">Load forecast data</h2>
+<p>Read the 14-day forecast CSVs produced by the ARIMA and LSTM pipelines. Both files share the same test dates; the LSTM file includes actuals.</p>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>data <span class="ot">&lt;-</span> <span class="fu">read.csv</span>(<span class="fu">file.path</span>(<span class="fu">getwd</span>(), <span class="st">"../data"</span>, <span class="st">"time_series.csv"</span>))</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>data<span class="sc">$</span>pickup_date <span class="ot">&lt;-</span> <span class="fu">as.Date</span>(data<span class="sc">$</span>pickup_date)</span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>data <span class="ot">&lt;-</span> data[<span class="fu">order</span>(data<span class="sc">$</span>pickup_date), ]</span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>h <span class="ot">&lt;-</span> <span class="dv">14</span>          <span class="co"># 14-day forecast (same period as LSTM for comparison)</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>VAL_DAYS <span class="ot">&lt;-</span> <span class="dv">30</span>   <span class="co"># match LSTM: 30 validation + 14 test held out</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Training series: same as LSTM (first 322 days; then 30 validation + 14 test)</span></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>n_train <span class="ot">&lt;-</span> <span class="fu">nrow</span>(data) <span class="sc">-</span> VAL_DAYS <span class="sc">-</span> h</span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>ts_data_train <span class="ot">&lt;-</span> <span class="fu">ts</span>(data<span class="sc">$</span>avg_duration_min[<span class="dv">1</span><span class="sc">:</span>n_train], <span class="at">frequency =</span> <span class="dv">366</span>, <span class="at">start =</span> <span class="fu">c</span>(<span class="dv">2024</span>, <span class="dv">1</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Paths: try data/ then ../data/ depending on working directory</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>data_dir <span class="ot">&lt;-</span> <span class="fu">file.path</span>(<span class="fu">getwd</span>(), <span class="st">".."</span>, <span class="st">"data"</span>)</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>lstm_path <span class="ot">&lt;-</span> <span class="fu">file.path</span>(data_dir, <span class="st">"lstm_forecast_14day.csv"</span>)</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>arima_path <span class="ot">&lt;-</span> <span class="fu">file.path</span>(data_dir, <span class="st">"arima_forecast_14day.csv"</span>)</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>lstm_df <span class="ot">&lt;-</span> <span class="fu">read.csv</span>(lstm_path)</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>lstm_df<span class="sc">$</span>date <span class="ot">&lt;-</span> <span class="fu">as.Date</span>(lstm_df<span class="sc">$</span>date)</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>arima_df <span class="ot">&lt;-</span> <span class="fu">read.csv</span>(arima_path)</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>arima_df<span class="sc">$</span>date <span class="ot">&lt;-</span> <span class="fu">as.Date</span>(arima_df<span class="sc">$</span>date)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 </section>
-<section id="model-selection" class="level2">
-<h2 class="anchored" data-anchor-id="model-selection">Model Selection</h2>
+<section id="merge-and-prepare-for-plotting" class="level2">
+<h2 class="anchored" data-anchor-id="merge-and-prepare-for-plotting">Merge and prepare for plotting</h2>
+<p>Merge on date so we have one row per day with actual, ARIMA forecast, and LSTM forecast.</p>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(forecast)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="cell-output cell-output-stderr">
-<pre><code>Registered S3 method overwritten by 'quantmod':
-  method            from
-  as.zoo.data.frame zoo </code></pre>
-</div>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>auto_fit <span class="ot">&lt;-</span> <span class="fu">auto.arima</span>(ts_data_train)</span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>auto_fit</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>Series: ts_data_train 
-ARIMA(1,1,4) 
-
-Coefficients:
-         ar1      ma1     ma2      ma3     ma4
-      0.5180  -0.9430  0.0031  -0.2887  0.3019
-s.e.  0.1747   0.1699  0.1054   0.0784  0.0584
-
-sigma^2 = 0.852:  log likelihood = -428
-AIC=868.01   AICc=868.27   BIC=890.63</code></pre>
-</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># LSTM file has: date, actual, forecast. ARIMA file has: date, actual, forecast.</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Keep actual from one; get ARIMA and LSTM forecast columns.</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>plot_df <span class="ot">&lt;-</span> lstm_df</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>plot_df<span class="sc">$</span>lstm <span class="ot">&lt;-</span> plot_df<span class="sc">$</span>forecast</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>plot_df<span class="sc">$</span>forecast <span class="ot">&lt;-</span> <span class="cn">NULL</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>arima_fc <span class="ot">&lt;-</span> arima_df[, <span class="fu">c</span>(<span class="st">"date"</span>, <span class="st">"forecast"</span>)]</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="fu">names</span>(arima_fc)[<span class="dv">2</span>] <span class="ot">&lt;-</span> <span class="st">"arima"</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>plot_df <span class="ot">&lt;-</span> <span class="fu">merge</span>(plot_df, arima_fc, <span class="at">by =</span> <span class="st">"date"</span>, <span class="at">all.x =</span> <span class="cn">TRUE</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 </section>
-<section id="day-forecast" class="level2">
-<h2 class="anchored" data-anchor-id="day-forecast">14-Day Forecast</h2>
+<section id="day-comparison-plot-actual-vs-arima-vs-lstm" class="level2">
+<h2 class="anchored" data-anchor-id="day-comparison-plot-actual-vs-arima-vs-lstm">14-day comparison plot: Actual vs ARIMA vs LSTM</h2>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Forecast 44 steps (validation + test) so last 14 match LSTM test period</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>forecast_result <span class="ot">&lt;-</span> <span class="fu">forecast</span>(auto_fit, <span class="at">h =</span> VAL_DAYS <span class="sc">+</span> h)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</div>
-</section>
-<section id="table-of-forecasted-values" class="level2">
-<h2 class="anchored" data-anchor-id="table-of-forecasted-values">Table of Forecasted Values</h2>
-<div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Same 14-day period as LSTM (last 14 days of 2024) for fair comparison</span></span>
-<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>forecast_full <span class="ot">&lt;-</span> <span class="fu">as.data.frame</span>(forecast_result)</span>
-<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="co"># Use last 14 of the 44-step forecast (steps 31:44 = LSTM test period)</span></span>
-<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>forecast_summary <span class="ot">&lt;-</span> forecast_full[(VAL_DAYS <span class="sc">+</span> <span class="dv">1</span>)<span class="sc">:</span>(VAL_DAYS <span class="sc">+</span> h), ]</span>
-<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>forecast_dates <span class="ot">&lt;-</span> data<span class="sc">$</span>pickup_date[(<span class="fu">nrow</span>(data) <span class="sc">-</span> h <span class="sc">+</span> <span class="dv">1</span>)<span class="sc">:</span><span class="fu">nrow</span>(data)]</span>
-<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Save forecast to CSV for comparison with LSTM</span></span>
-<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>formatted_forecast <span class="ot">&lt;-</span> <span class="fu">cbind</span>(<span class="at">Date =</span> forecast_dates, forecast_summary)</span>
-<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a>formatted_forecast <span class="ot">&lt;-</span> <span class="fu">within</span>(formatted_forecast, {</span>
-<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a>  <span class="st">`</span><span class="at">Point Forecast</span><span class="st">`</span> <span class="ot">&lt;-</span> <span class="fu">round</span>(<span class="st">`</span><span class="at">Point Forecast</span><span class="st">`</span>, <span class="dv">2</span>)</span>
-<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a>  <span class="st">`</span><span class="at">Lo 80</span><span class="st">`</span> <span class="ot">&lt;-</span> <span class="fu">round</span>(<span class="st">`</span><span class="at">Lo 80</span><span class="st">`</span>, <span class="dv">2</span>)</span>
-<span id="cb7-14"><a href="#cb7-14" aria-hidden="true" tabindex="-1"></a>  <span class="st">`</span><span class="at">Hi 80</span><span class="st">`</span> <span class="ot">&lt;-</span> <span class="fu">round</span>(<span class="st">`</span><span class="at">Hi 80</span><span class="st">`</span>, <span class="dv">2</span>)</span>
-<span id="cb7-15"><a href="#cb7-15" aria-hidden="true" tabindex="-1"></a>  <span class="st">`</span><span class="at">Lo 95</span><span class="st">`</span> <span class="ot">&lt;-</span> <span class="fu">round</span>(<span class="st">`</span><span class="at">Lo 95</span><span class="st">`</span>, <span class="dv">2</span>)</span>
-<span id="cb7-16"><a href="#cb7-16" aria-hidden="true" tabindex="-1"></a>  <span class="st">`</span><span class="at">Hi 95</span><span class="st">`</span> <span class="ot">&lt;-</span> <span class="fu">round</span>(<span class="st">`</span><span class="at">Hi 95</span><span class="st">`</span>, <span class="dv">2</span>)</span>
-<span id="cb7-17"><a href="#cb7-17" aria-hidden="true" tabindex="-1"></a>})</span>
-<span id="cb7-18"><a href="#cb7-18" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb7-19"><a href="#cb7-19" aria-hidden="true" tabindex="-1"></a>arima_forecast_df <span class="ot">&lt;-</span> <span class="fu">data.frame</span>(</span>
-<span id="cb7-20"><a href="#cb7-20" aria-hidden="true" tabindex="-1"></a>  <span class="at">date =</span> forecast_dates,</span>
-<span id="cb7-21"><a href="#cb7-21" aria-hidden="true" tabindex="-1"></a>  <span class="at">actual =</span> data<span class="sc">$</span>avg_duration_min[(<span class="fu">nrow</span>(data) <span class="sc">-</span> h <span class="sc">+</span> <span class="dv">1</span>)<span class="sc">:</span><span class="fu">nrow</span>(data)],</span>
-<span id="cb7-22"><a href="#cb7-22" aria-hidden="true" tabindex="-1"></a>  <span class="at">forecast =</span> formatted_forecast<span class="sc">$</span><span class="st">`</span><span class="at">Point Forecast</span><span class="st">`</span></span>
-<span id="cb7-23"><a href="#cb7-23" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb7-24"><a href="#cb7-24" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb7-25"><a href="#cb7-25" aria-hidden="true" tabindex="-1"></a><span class="fu">print</span>(formatted_forecast)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>                Date Point Forecast Lo 80 Hi 80 Lo 95 Hi 95
-2024.9617 2024-12-18          20.71 19.02 22.40 18.13 23.29
-2024.9645 2024-12-19          20.71 19.01 22.41 18.12 23.31
-2024.9672 2024-12-20          20.71 19.00 22.42 18.10 23.32
-2024.9699 2024-12-21          20.71 18.99 22.43 18.09 23.33
-2024.9727 2024-12-22          20.71 18.99 22.44 18.07 23.35
-2024.9754 2024-12-23          20.71 18.98 22.45 18.06 23.36
-2024.9781 2024-12-24          20.71 18.97 22.45 18.04 23.38
-2024.9809 2024-12-25          20.71 18.96 22.46 18.03 23.39
-2024.9836 2024-12-26          20.71 18.95 22.47 18.02 23.41
-2024.9863 2024-12-27          20.71 18.94 22.48 18.00 23.42
-2024.9891 2024-12-28          20.71 18.93 22.49 17.99 23.43
-2024.9918 2024-12-29          20.71 18.92 22.50 17.97 23.45
-2024.9945 2024-12-30          20.71 18.91 22.51 17.96 23.46
-2024.9973 2024-12-31          20.71 18.90 22.52 17.95 23.47</code></pre>
-</div>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">write.csv</span>(arima_forecast_df, <span class="fu">file.path</span>(<span class="fu">getwd</span>(), <span class="st">"../data"</span>, <span class="st">"arima_forecast_14day.csv"</span>), <span class="at">row.names =</span> <span class="cn">FALSE</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</div>
-</section>
-<section id="evaluation-smape-and-mase" class="level2">
-<h2 class="anchored" data-anchor-id="evaluation-smape-and-mase">Evaluation: sMAPE and MASE</h2>
-<div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(Metrics)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(ggplot2)</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(scales)</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(tidyr)</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Long format for ggplot (one line per series)</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>plot_long <span class="ot">&lt;-</span> <span class="fu">pivot_longer</span>(</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>  plot_df,</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">cols =</span> <span class="fu">c</span>(actual, arima, lstm),</span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">names_to =</span> <span class="st">"series"</span>,</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">values_to =</span> <span class="st">"duration_min"</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>plot_long<span class="sc">$</span>series <span class="ot">&lt;-</span> <span class="fu">factor</span>(</span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>  plot_long<span class="sc">$</span>series,</span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>  <span class="at">levels =</span> <span class="fu">c</span>(<span class="st">"actual"</span>, <span class="st">"arima"</span>, <span class="st">"lstm"</span>),</span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>  <span class="at">labels =</span> <span class="fu">c</span>(<span class="st">"Actual"</span>, <span class="st">"ARIMA forecast"</span>, <span class="st">"LSTM forecast"</span>)</span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a><span class="fu">ggplot</span>(plot_long, <span class="fu">aes</span>(<span class="at">x =</span> date, <span class="at">y =</span> duration_min, <span class="at">color =</span> series)) <span class="sc">+</span></span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>(<span class="at">linewidth =</span> <span class="fl">0.8</span>) <span class="sc">+</span></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_point</span>(<span class="at">size =</span> <span class="dv">2</span>) <span class="sc">+</span></span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>  <span class="fu">scale_color_manual</span>(</span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>    <span class="at">values =</span> <span class="fu">c</span>(</span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a>      <span class="st">"Actual"</span> <span class="ot">=</span> <span class="st">"#332288"</span>,</span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a>      <span class="st">"ARIMA forecast"</span> <span class="ot">=</span> <span class="st">"#009988"</span>,</span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a>      <span class="st">"LSTM forecast"</span> <span class="ot">=</span> <span class="st">"#EE7733"</span></span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a>    ),</span>
+<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a>    <span class="at">name =</span> <span class="cn">NULL</span></span>
+<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">+</span></span>
+<span id="cb3-29"><a href="#cb3-29" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(</span>
+<span id="cb3-30"><a href="#cb3-30" aria-hidden="true" tabindex="-1"></a>    <span class="at">title =</span> <span class="st">"14-day forecast: Actual vs ARIMA vs LSTM"</span>,</span>
+<span id="cb3-31"><a href="#cb3-31" aria-hidden="true" tabindex="-1"></a>    <span class="at">x =</span> <span class="st">"Date"</span>,</span>
+<span id="cb3-32"><a href="#cb3-32" aria-hidden="true" tabindex="-1"></a>    <span class="at">y =</span> <span class="st">"Avg trip duration (minutes)"</span></span>
+<span id="cb3-33"><a href="#cb3-33" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">+</span></span>
+<span id="cb3-34"><a href="#cb3-34" aria-hidden="true" tabindex="-1"></a>  <span class="fu">scale_x_date</span>(<span class="at">date_breaks =</span> <span class="st">"2 days"</span>, <span class="at">date_labels =</span> <span class="st">"%b %d"</span>) <span class="sc">+</span></span>
+<span id="cb3-35"><a href="#cb3-35" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>() <span class="sc">+</span></span>
+<span id="cb3-36"><a href="#cb3-36" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(</span>
+<span id="cb3-37"><a href="#cb3-37" aria-hidden="true" tabindex="-1"></a>    <span class="at">legend.position =</span> <span class="st">"bottom"</span>,</span>
+<span id="cb3-38"><a href="#cb3-38" aria-hidden="true" tabindex="-1"></a>    <span class="at">axis.text.x =</span> <span class="fu">element_text</span>(<span class="at">angle =</span> <span class="dv">45</span>, <span class="at">hjust =</span> <span class="dv">1</span>)</span>
+<span id="cb3-39"><a href="#cb3-39" aria-hidden="true" tabindex="-1"></a>  )</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stderr">
-<pre><code>
-Attaching package: 'Metrics'</code></pre>
+<pre><code>Warning: Removed 1 row containing missing values or values outside the scale range
+(`geom_line()`).</code></pre>
 </div>
 <div class="cell-output cell-output-stderr">
-<pre><code>The following object is masked from 'package:forecast':
-
-    accuracy</code></pre>
+<pre><code>Warning: Removed 1 row containing missing values or values outside the scale range
+(`geom_point()`).</code></pre>
 </div>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(yardstick)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="cell-output cell-output-stderr">
-<pre><code>
-Attaching package: 'yardstick'</code></pre>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="comparison_plot_files/figure-html/unnamed-chunk-3-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
 </div>
-<div class="cell-output cell-output-stderr">
-<pre><code>The following objects are masked from 'package:Metrics':
-
-    accuracy, mae, mape, mase, precision, recall, rmse, smape</code></pre>
-</div>
-<div class="cell-output cell-output-stderr">
-<pre><code>The following object is masked from 'package:forecast':
-
-    accuracy</code></pre>
-</div>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>train_vals <span class="ot">&lt;-</span> data<span class="sc">$</span>avg_duration_min[<span class="dv">1</span><span class="sc">:</span>n_train]</span>
-<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a>mae_train <span class="ot">&lt;-</span> <span class="fu">mean</span>(<span class="fu">abs</span>(<span class="fu">diff</span>(train_vals)))</span>
-<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Metrics::smape returns proportion; multiply by 100 for percentage</span></span>
-<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a>arima_smape <span class="ot">&lt;-</span> Metrics<span class="sc">::</span><span class="fu">smape</span>(arima_forecast_df<span class="sc">$</span>actual, arima_forecast_df<span class="sc">$</span>forecast) <span class="sc">*</span> <span class="dv">100</span></span>
-<span id="cb17-6"><a href="#cb17-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb17-7"><a href="#cb17-7" aria-hidden="true" tabindex="-1"></a>arima_mase <span class="ot">&lt;-</span> yardstick<span class="sc">::</span><span class="fu">mase_vec</span>(</span>
-<span id="cb17-8"><a href="#cb17-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">truth =</span> arima_forecast_df<span class="sc">$</span>actual,</span>
-<span id="cb17-9"><a href="#cb17-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">estimate =</span> arima_forecast_df<span class="sc">$</span>forecast,</span>
-<span id="cb17-10"><a href="#cb17-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">m =</span> <span class="dv">1</span>,</span>
-<span id="cb17-11"><a href="#cb17-11" aria-hidden="true" tabindex="-1"></a>  <span class="at">mae_train =</span> mae_train</span>
-<span id="cb17-12"><a href="#cb17-12" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb17-13"><a href="#cb17-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb17-14"><a href="#cb17-14" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">"ARIMA sMAPE (%):"</span>, <span class="fu">round</span>(arima_smape, <span class="dv">4</span>), <span class="st">"</span><span class="sc">\n</span><span class="st">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>ARIMA sMAPE (%): 7.5833 </code></pre>
-</div>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb19"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">"ARIMA MASE:"</span>, <span class="fu">round</span>(arima_mase, <span class="dv">4</span>), <span class="st">"</span><span class="sc">\n</span><span class="st">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>ARIMA MASE: 1.9344 </code></pre>
 </div>
 </div>
 </section>
