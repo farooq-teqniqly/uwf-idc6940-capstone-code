@@ -21,9 +21,7 @@ jobs:
           mkdir -p upload/capstone/code
           mkdir -p upload/capstone/data
 
-          cp code/arima_forecast_qmd_output.pdf upload/capstone/code/
           cp code/arima_forecast.qmd upload/capstone/code/
-          cp code/lstm_forecast_qmd_output.pdf upload/capstone/code/
           cp code/lstm_forecast.qmd upload/capstone/code/
           cp code/preprocessing.ipynb upload/capstone/code/
 
