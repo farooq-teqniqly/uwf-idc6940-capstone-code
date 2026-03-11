@@ -24,6 +24,12 @@ jobs:
           cp code/arima_forecast.qmd upload/capstone/code/
           cp code/lstm_forecast.qmd upload/capstone/code/
           cp code/preprocessing.ipynb upload/capstone/code/
+          cp code/arima_forecast_final.html upload/capstone/code/
+          cp code/lstm_forecast_final.html upload/capstone/code/
+          cp code/comparison_plot.html upload/capstone/code/
+          cp -r code/arima_forecast_final_files upload/capstone/code/
+          cp -r code/lstm_forecast_final_files upload/capstone/code/
+          cp -r code/comparison_plot_files upload/capstone/code/
 
           cp data/arima_forecast_14day.csv upload/capstone/data/
           cp data/lstm_forecast_14day.csv upload/capstone/data/
