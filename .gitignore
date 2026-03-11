@@ -423,8 +423,3 @@ FodyWeavers.xsd
 .Rproj.user
 .Rproj.user/
 .Rproj.user/
-
-# Time series forecast final files
-code/arima_forecast_final_files/
-code/lstm_forecast_final_files/
-code/comparison_plot_files/
